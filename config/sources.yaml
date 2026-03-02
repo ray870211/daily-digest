@@ -1,0 +1,35 @@
+# Daily Digest 來源設定
+#
+# 共用設定：
+#   limit: N          — 抓最新 N 筆（預設 1）
+#
+# type: podcast
+#   name: 顯示名稱
+#   feed: RSS feed URL
+#   apple: (選填) Apple Podcasts 連結，僅供參考
+#   會自動下載音檔並用 whisper 轉錄成文字
+#
+# type: youtube-channel
+#   id: YouTube 頻道 handle（如 @xxx）
+#   filter: livestream — (選填) 只抓直播回放
+#   transcript: both   — (選填) 抓字幕，沒字幕則下載音檔 whisper 轉錄
+
+sources:
+  - type: podcast
+    name: "股癌 Gooaye"
+    feed: "https://feeds.soundon.fm/podcasts/954689a5-3096-43a4-a80b-7810b219cef3.xml"
+    apple: "https://podcasts.apple.com/tw/podcast/gooaye-%E8%82%A1%E7%99%8C/id1500839292"
+    limit: 1
+
+  - type: youtube-channel
+    id: "@brainbrocrypto"
+    transcript: both
+
+  - type: youtube-channel
+    id: "@yutinghaofinance"
+    filter: livestream
+    transcript: both
+
+  - type: youtube-channel
+    id: "@AlanChen"
+    transcript: both
