@@ -29,7 +29,7 @@ from daily_digest.fetchers.podcast import fetch_episodes
 from daily_digest.fetchers.youtube import fetch_videos
 from daily_digest.notifier import send_discord
 from daily_digest.state import DigestState
-from daily_digest.summarizer import cross_analyze, summarize
+from daily_digest.summarizer import cross_analyze, summarize, test_connection
 
 
 @click.group()
@@ -38,12 +38,69 @@ def main():
 
 
 @main.command()
+@click.option("--config-dir", type=click.Path(exists=True, path_type=Path), default="config")
+def test(config_dir: Path):
+    """Test LLM and Discord connections."""
+    _load_dotenv(config_dir)
+
+    # Test LLM
+    click.echo("[1/2] Testing LLM connection...")
+    result = test_connection()
+    if result["ok"]:
+        click.echo(f"  OK — provider: {result['provider']}, model: {result['model']}")
+    else:
+        click.echo(f"  FAILED — provider: {result['provider']}, model: {result['model']}")
+        click.echo(f"  Error: {result['error']}")
+        raise SystemExit(1)
+
+    # Test Discord webhook
+    click.echo("[2/2] Testing Discord webhook...")
+    config_dir = config_dir.resolve() if not config_dir.is_absolute() else config_dir
+    try:
+        webhook_url = load_webhook(config_dir)
+        if not webhook_url:
+            click.echo("  FAILED — discord-webhook.txt is empty")
+            raise SystemExit(1)
+        click.echo(f"  OK — webhook configured")
+    except FileNotFoundError:
+        click.echo("  FAILED — config/discord-webhook.txt not found")
+        raise SystemExit(1)
+
+    click.echo("\nAll checks passed!")
+
+
+def _preflight(config_dir: Path):
+    """Run preflight checks before the main pipeline."""
+    click.echo("=== Preflight checks ===")
+    click.echo("[1/3] Loading .env...")
+    _load_dotenv(config_dir)
+    click.echo("  OK")
+
+    click.echo("[2/3] Testing LLM connection...")
+    result = test_connection()
+    if result["ok"]:
+        click.echo(f"  OK — {result['provider']} / {result['model']}")
+    else:
+        click.echo(f"  FAILED — {result['error']}")
+        raise SystemExit(1)
+
+    click.echo("[3/3] Loading sources...")
+    sources = load_sources(config_dir.resolve() if not config_dir.is_absolute() else config_dir)
+    click.echo(f"  OK — {len(sources)} sources")
+    click.echo("========================\n")
+
+
+@main.command()
 @click.option("--dry-run", is_flag=True, help="Fetch and summarize but don't push to Discord.")
 @click.option("--config-dir", type=click.Path(exists=True, path_type=Path), default="config")
 @click.option("--output-dir", type=click.Path(path_type=Path), default="summaries")
-def run(dry_run: bool, config_dir: Path, output_dir: Path):
+@click.option("--skip-check", is_flag=True, help="Skip preflight checks.")
+def run(dry_run: bool, config_dir: Path, output_dir: Path, skip_check: bool):
     """Run the daily digest pipeline."""
-    _load_dotenv(config_dir)
+    if not skip_check:
+        _preflight(config_dir)
+    else:
+        _load_dotenv(config_dir)
     config_dir = config_dir.resolve()
     output_dir = output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
