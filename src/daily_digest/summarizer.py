@@ -1,8 +1,10 @@
-"""Summarize content using LLM API (Anthropic or Kimi)."""
+"""Summarize content via claude CLI (uses your existing subscription)."""
 
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 
 SYSTEM_PROMPT = """\
 你是一位專業的資訊整理者。你的任務是將影片或 Podcast 的逐字稿/描述，整理成一份詳細且忠於原文的繁體中文報告。
@@ -27,69 +29,37 @@ CROSS_ANALYSIS_PROMPT = """\
 - 使用繁體中文，內容要有深度，不要流於表面
 """
 
-# Provider configs: {provider: (base_url, default_model, env_key)}
-_PROVIDERS = {
-    "anthropic": {
-        "model": "claude-sonnet-4-20250514",
-    },
-    "kimi": {
-        "base_url": "https://api.kimi.com/coding/v1",
-        "model": "kimi-k2",
-        "env_key": "KIMI_API_KEY",
-    },
-}
+
+def _log(msg: str):
+    print(f"    [summarizer] {msg}", file=sys.stderr)
 
 
-def _get_provider() -> str:
-    return os.environ.get("LLM_PROVIDER", "anthropic").lower()
-
-
-def _chat(system: str, user: str) -> str:
-    """Send a chat completion request to the configured LLM provider."""
-    provider = _get_provider()
-
-    if provider == "anthropic":
-        import anthropic
-        client = anthropic.Anthropic()
-        message = client.messages.create(
-            model=_PROVIDERS["anthropic"]["model"],
-            max_tokens=4096,
-            system=system,
-            messages=[{"role": "user", "content": user}],
-        )
-        return message.content[0].text
-
-    # OpenAI-compatible providers (kimi, etc.)
-    cfg = _PROVIDERS.get(provider)
-    if not cfg:
-        raise ValueError(f"Unknown LLM_PROVIDER: {provider}")
-
-    from openai import OpenAI
-    client = OpenAI(
-        api_key=os.environ[cfg["env_key"]],
-        base_url=cfg["base_url"],
+def _claude(prompt: str) -> str:
+    """Call claude CLI with a prompt, return stdout."""
+    cmd = ["claude", "-p", prompt, "--max-turns", "1"]
+    _log(f"Calling claude CLI ({len(prompt)} chars prompt)...")
+    env = {**os.environ}
+    env.pop("CLAUDECODE", None)
+    result = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        env=env,
     )
-    response = client.chat.completions.create(
-        model=cfg["model"],
-        max_tokens=4096,
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-    )
-    return response.choices[0].message.content
+    if result.returncode != 0:
+        raise RuntimeError(f"claude CLI failed (rc={result.returncode}): {result.stderr[:500]}")
+    return result.stdout.strip()
 
 
 def test_connection() -> dict:
-    """Test LLM connection. Returns {ok, provider, model, error}."""
-    provider = _get_provider()
-    cfg = _PROVIDERS.get(provider, {})
-    model = cfg.get("model", "unknown")
+    """Test claude CLI connection. Returns {ok, base_url, error}."""
+    base_url = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com (default)")
     try:
-        reply = _chat("You are a test assistant.", "Reply with exactly: OK")
-        return {"ok": True, "provider": provider, "model": model, "reply": reply.strip()}
+        reply = _claude("Reply with exactly one word: OK")
+        return {"ok": True, "base_url": base_url, "reply": reply.strip()}
     except Exception as e:
-        return {"ok": False, "provider": provider, "model": model, "error": str(e)}
+        return {"ok": False, "base_url": base_url, "error": str(e)}
 
 
 def summarize(item: dict) -> str:
@@ -103,7 +73,8 @@ def summarize(item: dict) -> str:
         content_parts.append(f"連結：{item['link']}")
 
     content_text = "\n\n".join(content_parts)
-    return _chat(SYSTEM_PROMPT, f"請為以下內容產生詳細報告：\n\n{content_text}")
+    prompt = f"{SYSTEM_PROMPT}\n\n請為以下內容產生詳細報告：\n\n{content_text}"
+    return _claude(prompt)
 
 
 def cross_analyze(summaries: list[dict]) -> str:
@@ -113,4 +84,5 @@ def cross_analyze(summaries: list[dict]) -> str:
         parts.append(f"### {s['title']}（{s['source_name']}）\n\n{s['summary']}")
 
     all_content = "\n\n---\n\n".join(parts)
-    return _chat(CROSS_ANALYSIS_PROMPT, f"以下是今天所有來源的摘要報告，請產生綜合思考：\n\n{all_content}")
+    prompt = f"{CROSS_ANALYSIS_PROMPT}\n\n以下是今天所有來源的摘要報告，請產生綜合思考：\n\n{all_content}"
+    return _claude(prompt)

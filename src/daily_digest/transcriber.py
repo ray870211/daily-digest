@@ -50,19 +50,23 @@ def transcribe_video(video_url: str) -> str:
 
 def transcribe_audio(audio_path: str) -> str:
     """Transcribe an audio file using faster-whisper."""
-    _log("Loading whisper model (base)...")
+    _log("Loading whisper model (tiny)...")
     from faster_whisper import WhisperModel
 
-    model = WhisperModel("base", device="cpu", compute_type="int8")
+    model = WhisperModel("tiny", device="cpu", compute_type="int8")
 
     _log("Transcribing...")
     segments, info = model.transcribe(audio_path, language="zh")
     _log(f"Detected language: {info.language} (prob={info.language_probability:.2f})")
 
     lines = []
+    count = 0
     for segment in segments:
         lines.append(segment.text.strip())
+        count += 1
+        if count % 100 == 0:
+            _log(f"  ...{count} segments ({int(segment.end)}s)")
 
     text = "\n".join(lines)
-    _log(f"Transcription: {len(text)} chars, {len(lines)} segments")
+    _log(f"Transcription done: {len(text)} chars, {len(lines)} segments")
     return text

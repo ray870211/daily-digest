@@ -29,7 +29,3 @@ sources:
     id: "@yutinghaofinance"
     filter: livestream
     transcript: both
-
-  - type: youtube-channel
-    id: "@AlanChen"
-    transcript: both

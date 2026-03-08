@@ -47,9 +47,9 @@ def test(config_dir: Path):
     click.echo("[1/2] Testing LLM connection...")
     result = test_connection()
     if result["ok"]:
-        click.echo(f"  OK — provider: {result['provider']}, model: {result['model']}")
+        click.echo(f"  OK — backend: {result['base_url']}")
     else:
-        click.echo(f"  FAILED — provider: {result['provider']}, model: {result['model']}")
+        click.echo(f"  FAILED — backend: {result['base_url']}")
         click.echo(f"  Error: {result['error']}")
         raise SystemExit(1)
 
@@ -76,12 +76,13 @@ def _preflight(config_dir: Path):
     _load_dotenv(config_dir)
     click.echo("  OK")
 
-    click.echo("[2/3] Testing LLM connection...")
+    click.echo("[2/3] Testing claude CLI...")
     result = test_connection()
     if result["ok"]:
-        click.echo(f"  OK — {result['provider']} / {result['model']}")
+        click.echo(f"  OK — backend: {result['base_url']}")
     else:
-        click.echo(f"  FAILED — {result['error']}")
+        click.echo(f"  FAILED — backend: {result['base_url']}")
+        click.echo(f"  Error: {result['error']}")
         raise SystemExit(1)
 
     click.echo("[3/3] Loading sources...")
